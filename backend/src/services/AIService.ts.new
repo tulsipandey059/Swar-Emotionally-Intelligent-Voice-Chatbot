@@ -1,0 +1,372 @@
+// services/AIService.ts - FIXED VERSION
+import axios from 'axios';
+import type { EmotionData, EmotionType, AIResponse } from '../../../shared/types';
+import { logger } from '../utils/logger';
+import fs from 'fs';
+import path from 'path';
+import ElevenLabsService from './ElevenLabsService.js';
+import FirebaseService from './database/firebase.js';
+
+export class AIService {
+  private conversationContext: Map<string, any> = new Map();
+
+  constructor() {
+    console.log('🚀 AI Service initialized with voice integration');
+    this.validateApiKeys();
+  }
+
+  private validateApiKeys() {
+    console.log('🔑 Validating API Keys...');
+    
+    if (!process.env.ELEVENLABS_API_KEY) {
+      console.error('❌ ElevenLabs API key is missing');
+    } else {
+      console.log('✅ ElevenLabs API key is configured');
+    }
+
+    if (!process.env.HUGGINGFACE_TOKEN) {
+      console.warn('⚠️ HuggingFace token is missing');
+    } else {
+      console.log('✅ HuggingFace token is configured');
+    }
+
+    if (!process.env.OPENAI_API_KEY) {
+      console.warn('⚠️ OpenAI API key is missing');
+    } else {
+      console.log('✅ OpenAI API key is configured');
+    }
+  }
+
+  // Emotional responses array
+  private emotionalResponses = {
+    happy: [
+      "Hey there! You sound cheerful today 😊",
+      "Hello! Always good to see you smiling!",
+      "That's great to hear! Keep that energy up 🌞",
+      "Congratulations! You totally earned it 🎉",
+      "That must've been fun — good times always help!",
+      "I can tell! It's nice to see you in a good mood.",
+      "I knew you would! Well done 👍",
+      "That's amazing! You totally deserve it! 🎉",
+      "That's so nice! Someone really thought of you.",
+      "It's real! Enjoy the moment while it lasts. 🌟"
+    ],
+    sad: [
+      "I'm sorry you're feeling low. Want to talk about it?",
+      "That's okay, it happens. You can always try again.",
+      "That's understandable. Memories keep us close.",
+      "I get it. Take a small break, you'll feel better soon.",
+      "You're not alone. I'm right here with you.",
+      "Some days are like that, but it'll pass. Hang in there.",
+      "It's okay, rest a bit — your energy will come back.",
+      "That sounds really tough. It's okay to feel sad sometimes.",
+      "I understand this is hard. Would you like to talk about it?",
+      "Your feelings are completely valid. Take your time."
+    ],
+    angry: [
+      "I get it. Let's take a deep breath for a second.",
+      "That can be tough. Try not to let it get to you too much.",
+      "Arguments hurt. Maybe things will calm down later.",
+      "Maybe step away for a bit — space helps sometimes.",
+      "It's frustrating, I understand. You're doing your best.",
+      "That's rough. Want to figure it out together?",
+      "It's okay. Breathe, we'll take it one step at a time.",
+      "That sounds really frustrating. Want to vent about it?",
+      "Anger is a natural response. What specifically upset you?",
+      "I hear your frustration. Let's work through this together."
+    ]
+  };
+
+  async processUserInput(
+    input: string, 
+    emotionContext: EmotionData,
+    userId?: string,
+    voiceId?: string
+  ): Promise<AIResponse> {
+    console.log('\n🎯 ========== AI SERVICE PROCESSING ==========');
+    console.log('📥 Input:', input);
+    console.log('🎭 Emotion context:', emotionContext.type);
+    console.log('👤 User ID:', userId);
+    console.log('🔊 Voice ID:', voiceId);
+    
+    try {
+      // First try to use pre-built emotional responses
+      const detectedEmotion = this.detectEmotionFromInput(input);
+      console.log('🎭 Detected emotion from input:', detectedEmotion);
+      
+      let chatResponse: string;
+      
+      // Use pre-built responses for clear emotional inputs
+      if (this.shouldUsePrebuiltResponse(input, detectedEmotion)) {
+        chatResponse = this.getPrebuiltResponse(detectedEmotion);
+        console.log('🤖 Using pre-built response for emotion:', detectedEmotion);
+      } else {
+        // Fall back to OpenAI for complex queries
+        console.log('🤖 Using OpenAI for complex query');
+        chatResponse = await this.getOpenAIResponse(input, emotionContext, userId);
+      }
+      
+      console.log('✅ Final AI Response:', chatResponse);
+      
+      const emotion = await this.classifyEmotion(chatResponse);
+      console.log('📊 Classified response emotion:', emotion.type);
+
+      // Resolve voice and user
+      const resolvedVoiceId = voiceId || process.env.ELEVENLABS_VOICE_ID;
+      const userIdentifier = userId || 'default_user';
+
+      console.log('🔊 Resolved Voice ID for TTS:', resolvedVoiceId);
+      console.log('👤 User Identifier:', userIdentifier);
+
+      let audioUrl = '';
+      if (resolvedVoiceId) {
+        try {
+          console.log('🎵 Attempting TTS generation...');
+          audioUrl = await this.generateSpeech(chatResponse, emotion, resolvedVoiceId, userIdentifier);
+          console.log('✅ TTS Success - Audio URL:', audioUrl);
+        } catch (ttsError) {
+          console.warn('⚠️ TTS failed, using fallback:', ttsError);
+          audioUrl = this.generateFallbackAudio(chatResponse, emotion);
+        }
+      } else {
+        console.warn('⚠️ No voice ID available for TTS');
+      }
+
+      // Store conversation in database (best effort)
+      try {
+        if (userIdentifier && userIdentifier !== 'default_user') {
+          const convId = `conv_${Date.now()}`;
+          console.log('💾 Storing conversation with ID:', convId);
+          
+          await FirebaseService.storeChatMessage(userIdentifier, {
+            text: input,
+            emotion: emotionContext,
+            isUser: true,
+            conversationId: convId
+          });
+          
+          await FirebaseService.storeChatMessage(userIdentifier, {
+            text: chatResponse,
+            emotion: emotion,
+            audioUrl: audioUrl,
+            voiceId: resolvedVoiceId,
+            isUser: false,
+            conversationId: convId
+          });
+          
+          console.log('✅ Conversation stored successfully');
+        }
+      } catch (logErr) {
+        console.warn('💾 Chat logging skipped:', logErr);
+      }
+      
+      console.log('🎉 ========== AI PROCESSING COMPLETE ==========\n');
+      
+      return {
+        text: chatResponse,
+        emotion,
+        audioUrl,
+        timestamp: new Date(),
+        persona: 'friendly',
+        voiceId: resolvedVoiceId
+      };
+    } catch (openAiError) {
+      console.error('❌ AI processing failed, using emotional fallback...', openAiError);
+      return this.getEmotionalFallback(input, emotionContext);
+    }
+  }
+
+  private detectEmotionFromInput(input: string): string {
+    // Simple keyword-based emotion detection
+    const inputLower = input.toLowerCase();
+    
+    if (['happy', 'joy', 'excited', 'great', 'wonderful', 'amazing'].some(word => 
+      inputLower.includes(word))) {
+      return 'happy';
+    } else if (['sad', 'unhappy', 'depressed', 'miserable', 'upset'].some(word => 
+      inputLower.includes(word))) {
+      return 'sad';
+    } else if (['angry', 'mad', 'frustrated', 'annoyed', 'pissed'].some(word => 
+      inputLower.includes(word))) {
+      return 'angry';
+    }
+    
+    return 'neutral';
+  }
+
+  private shouldUsePrebuiltResponse(input: string, detectedEmotion: string): boolean {
+    // Use pre-built responses for short, emotionally clear inputs
+    return input.length < 100 && detectedEmotion !== 'neutral';
+  }
+
+  private getPrebuiltResponse(emotion: string): string {
+    const responses = this.emotionalResponses[emotion as keyof typeof this.emotionalResponses] || 
+                     this.emotionalResponses.happy;
+    return responses[Math.floor(Math.random() * responses.length)];
+  }
+
+  private async getOpenAIResponse(
+    input: string, 
+    emotionContext: EmotionData,
+    userId?: string
+  ): Promise<string> {
+    try {
+      // In a real implementation, this would call the OpenAI API
+      // For now, we'll return a simple response
+      return `I understand you're feeling ${emotionContext.type}. ` +
+             `You said: "${input}"`;
+    } catch (error) {
+      console.error('OpenAI API error:', error);
+      return this.getPrebuiltResponse(emotionContext.type);
+    }
+  }
+
+  private async classifyEmotion(text: string): Promise<EmotionData> {
+    // In a real implementation, this would use an emotion classification model
+    // For now, we'll do simple keyword matching
+    const textLower = text.toLowerCase();
+    
+    if (['happy', 'great', 'wonderful', 'amazing', 'good', 'excited'].some(word => 
+      textLower.includes(word))) {
+      return { type: 'happy', confidence: 0.9 };
+    } else if (['sad', 'unhappy', 'sorry', 'bad', 'upset'].some(word => 
+      textLower.includes(word))) {
+      return { type: 'sad', confidence: 0.9 };
+    } else if (['angry', 'mad', 'frustrated', 'annoyed'].some(word => 
+      textLower.includes(word))) {
+      return { type: 'angry', confidence: 0.9 };
+    }
+    
+    return { type: 'neutral', confidence: 0.7 };
+  }
+
+  async generateSpeech(
+    text: string,
+    emotion: EmotionData,
+    voiceId?: string,
+    userId?: string
+  ): Promise<string> {
+    console.log('\n🔊 ========== TTS GENERATION ==========');
+    console.log('📝 Text:', text.substring(0, 50) + '...');
+    console.log('🎭 Emotion:', emotion.type);
+    console.log('🔊 Voice ID:', voiceId);
+    console.log('👤 User ID:', userId);
+    
+    if (!process.env.ELEVENLABS_API_KEY) {
+      console.error('❌ ElevenLabs API key missing');
+      return this.generateFallbackAudio(text, emotion);
+    }
+    
+    // Get the voice ID from the user's profile or use the provided one
+    let resolvedVoiceId = voiceId;
+    
+    // If no voice ID is provided, try to get it from the user's profile
+    if (!resolvedVoiceId && userId) {
+      try {
+        console.log('🔍 Looking up voice profile for user:', userId);
+        const voiceProfile = await this.getUserVoiceProfile(userId);
+        if (voiceProfile?.voiceId) {
+          resolvedVoiceId = voiceProfile.voiceId;
+          console.log('✅ Using voice ID from user profile:', resolvedVoiceId);
+        }
+      } catch (error) {
+        console.warn('⚠️ Could not get voice profile:', error);
+      }
+    }
+    
+    // Fallback to environment variable if still no voice ID
+    if (!resolvedVoiceId) {
+      resolvedVoiceId = process.env.ELEVENLABS_VOICE_ID;
+      console.log('🔧 Using default voice ID from env:', resolvedVoiceId);
+    }
+    
+    if (!resolvedVoiceId) {
+      console.error('❌ No ElevenLabs voice ID available');
+      return this.generateFallbackAudio(text, emotion);
+    }
+
+    try {
+      console.log('🚀 Calling ElevenLabsService.generateSpeech...');
+      const result = await ElevenLabsService.generateSpeech(
+        text,
+        resolvedVoiceId,
+        emotion.type,
+        userId
+      );
+      
+      console.log('✅ ElevenLabs response received');
+      const audioUrl = await this.saveAudioFile(Buffer.from(result.audioData), emotion.type);
+      console.log('💾 Audio saved at:', audioUrl);
+      console.log('🎉 ========== TTS GENERATION COMPLETE ==========\n');
+      
+      return audioUrl;
+    } catch (error: any) {
+      console.error('❌ TTS generation failed:', error?.message || error);
+      return this.generateFallbackAudio(text, emotion);
+    }
+  }
+
+  private async getUserVoiceProfile(userId: string): Promise<{ voiceId: string } | null> {
+    try {
+      console.log('🔍 Getting voice profile for user:', userId);
+      
+      // Try to get from local storage first (from voice cloning)
+      const voiceProfilesPath = path.join(process.cwd(), 'data', 'voice_profiles.json');
+      if (fs.existsSync(voiceProfilesPath)) {
+        const data = await fs.promises.readFile(voiceProfilesPath, 'utf-8');
+        const profiles = JSON.parse(data);
+        const profile = profiles.find((p: any) => p.userId === userId);
+        
+        if (profile) {
+          console.log('✅ Found voice profile:', profile.voiceId);
+          return { voiceId: profile.voiceId };
+        }
+      }
+      
+      console.log('❌ No voice profile found for user:', userId);
+      return null;
+    } catch (error) {
+      console.error('❌ Error getting user voice profile:', error);
+      return null;
+    }
+  }
+
+  private async saveAudioFile(audioBuffer: Buffer, emotion: EmotionType): Promise<string> {
+    try {
+      const uploadsDir = path.join(process.cwd(), 'public', 'uploads', 'audio');
+      await fs.promises.mkdir(uploadsDir, { recursive: true });
+      
+      const filename = `audio_${Date.now()}_${emotion}.mp3`;
+      const fullPath = path.join(uploadsDir, filename);
+      
+      await fs.promises.writeFile(fullPath, audioBuffer);
+      
+      const audioUrl = `/uploads/audio/${filename}`;
+      console.log('💾 Audio file saved:', audioUrl);
+      
+      return audioUrl;
+    } catch (error) {
+      console.error('❌ Failed to save audio file:', error);
+      return '';
+    }
+  }
+
+  private generateFallbackAudio(text: string, emotion: EmotionData): string {
+    console.log('🔄 Using fallback audio system - no audio will be generated');
+    return '';
+  }
+
+  private getEmotionalFallback(input: string, emotionContext: EmotionData): AIResponse {
+    const response = this.getPrebuiltResponse(emotionContext.type);
+    return {
+      text: response,
+      emotion: { type: emotionContext.type, confidence: 0.9 },
+      audioUrl: '',
+      timestamp: new Date(),
+      persona: 'friendly',
+      voiceId: undefined
+    };
+  }
+}
+
+export default new AIService();

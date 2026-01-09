@@ -1,0 +1,180 @@
+@keyframes emotionPulse {
+  0%, 100% { 
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  50% { 
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+@keyframes float {
+  0%, 100% { 
+    transform: translateY(0px) rotate(0deg);
+  }
+  33% { 
+    transform: translateY(-10px) rotate(120deg);
+  }
+  66% { 
+    transform: translateY(5px) rotate(240deg);
+  }
+}
+
+@keyframes sparkle {
+  0%, 100% { 
+    opacity: 0;
+    transform: scale(0) rotate(0deg);
+  }
+  50% { 
+    opacity: 1;
+    transform: scale(1) rotate(180deg);
+  }
+}
+
+@keyframes wave {
+  0% { 
+    transform: translateX(-100%) scaleY(0.5);
+  }
+  50% { 
+    transform: translateX(0%) scaleY(1);
+  }
+  100% { 
+    transform: translateX(100%) scaleY(0.5);
+  }
+}
+
+@keyframes ripple {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(4);
+    opacity: 0;
+  }
+}
+
+/* Emotion-specific animations */
+.emotion-happy {
+  animation: emotionPulse 2s ease-in-out infinite, float 6s ease-in-out infinite;
+}
+
+.emotion-sad {
+  animation: emotionPulse 3s ease-in-out infinite;
+}
+
+.emotion-angry {
+  animation: emotionPulse 0.5s ease-in-out infinite;
+}
+
+.emotion-calm {
+  animation: emotionPulse 4s ease-in-out infinite;
+}
+
+/* Dynamic background gradients */
+.dynamic-bg-happy {
+  background: linear-gradient(
+    45deg,
+    #ffeb3b,
+    #ff4081,
+    #ff9800,
+    #e91e63
+  );
+  background-size: 400% 400%;
+  animation: gradientShift 3s ease infinite;
+}
+
+.dynamic-bg-sad {
+  background: linear-gradient(
+    45deg,
+    #2196f3,
+    #03a9f4,
+    #00bcd4,
+    #009688
+  );
+  background-size: 400% 400%;
+  animation: gradientShift 6s ease infinite;
+}
+
+.dynamic-bg-angry {
+  background: linear-gradient(
+    45deg,
+    #f44336,
+    #ff5722,
+    #d32f2f,
+    #b71c1c
+  );
+  background-size: 400% 400%;
+  animation: gradientShift 1s ease infinite;
+}
+
+.dynamic-bg-calm {
+  background: linear-gradient(
+    45deg,
+    #673ab7,
+    #9c27b0,
+    #3f51b5,
+    #2196f3
+  );
+  background-size: 400% 400%;
+  animation: gradientShift 8s ease infinite;
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* Floating elements */
+.floating-element {
+  animation: float 6s ease-in-out infinite;
+}
+
+.floating-element:nth-child(2n) {
+  animation-delay: -2s;
+}
+
+.floating-element:nth-child(3n) {
+  animation-delay: -4s;
+}
+
+/* Sparkle effects */
+.sparkle {
+  animation: sparkle 2s ease-in-out infinite;
+}
+
+.sparkle:nth-child(2n) {
+  animation-delay: -0.5s;
+}
+
+.sparkle:nth-child(3n) {
+  animation-delay: -1s;
+}
+
+/* Wave animation */
+.wave-container {
+  position: relative;
+  overflow: hidden;
+}
+
+.wave {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  animation: wave 3s linear infinite;
+}
+
+/* Ripple effect */
+.ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.6);
+  transform: scale(0);
+  animation: ripple 1s linear;
+  pointer-events: none;
+}

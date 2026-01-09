@@ -1,0 +1,66 @@
+import { z } from 'zod';
+declare const envSchema: z.ZodObject<{
+    PORT: z.ZodDefault<z.ZodEffects<z.ZodString, number, string>>;
+    NODE_ENV: z.ZodDefault<z.ZodEnum<["development", "production", "test"]>>;
+    FRONTEND_URL: z.ZodDefault<z.ZodString>;
+    MONGO_URI: z.ZodDefault<z.ZodString>;
+    JWT_SECRET: z.ZodString;
+    JWT_EXPIRES_IN: z.ZodDefault<z.ZodString>;
+    OPENAI_API_KEY: z.ZodOptional<z.ZodString>;
+    ELEVENLABS_API_KEY: z.ZodOptional<z.ZodString>;
+    HUGGINGFACE_TOKEN: z.ZodOptional<z.ZodString>;
+    DEEPSEEK_API_KEY: z.ZodOptional<z.ZodString>;
+    ELEVENLABS_VOICE_ID: z.ZodDefault<z.ZodString>;
+    DEMO_MODE: z.ZodDefault<z.ZodEffects<z.ZodString, boolean, string>>;
+    MAX_FILE_SIZE: z.ZodDefault<z.ZodEffects<z.ZodString, number, string>>;
+    UPLOAD_PATH: z.ZodDefault<z.ZodString>;
+}, "strip", z.ZodTypeAny, {
+    ELEVENLABS_VOICE_ID: string;
+    PORT: number;
+    NODE_ENV: "development" | "production" | "test";
+    FRONTEND_URL: string;
+    MONGO_URI: string;
+    JWT_SECRET: string;
+    JWT_EXPIRES_IN: string;
+    DEMO_MODE: boolean;
+    MAX_FILE_SIZE: number;
+    UPLOAD_PATH: string;
+    ELEVENLABS_API_KEY?: string | undefined;
+    HUGGINGFACE_TOKEN?: string | undefined;
+    OPENAI_API_KEY?: string | undefined;
+    DEEPSEEK_API_KEY?: string | undefined;
+}, {
+    JWT_SECRET: string;
+    ELEVENLABS_API_KEY?: string | undefined;
+    HUGGINGFACE_TOKEN?: string | undefined;
+    OPENAI_API_KEY?: string | undefined;
+    ELEVENLABS_VOICE_ID?: string | undefined;
+    PORT?: string | undefined;
+    NODE_ENV?: "development" | "production" | "test" | undefined;
+    FRONTEND_URL?: string | undefined;
+    MONGO_URI?: string | undefined;
+    JWT_EXPIRES_IN?: string | undefined;
+    DEEPSEEK_API_KEY?: string | undefined;
+    DEMO_MODE?: string | undefined;
+    MAX_FILE_SIZE?: string | undefined;
+    UPLOAD_PATH?: string | undefined;
+}>;
+export declare const env: {
+    ELEVENLABS_VOICE_ID: string;
+    PORT: number;
+    NODE_ENV: "development" | "production" | "test";
+    FRONTEND_URL: string;
+    MONGO_URI: string;
+    JWT_SECRET: string;
+    JWT_EXPIRES_IN: string;
+    DEMO_MODE: boolean;
+    MAX_FILE_SIZE: number;
+    UPLOAD_PATH: string;
+    ELEVENLABS_API_KEY?: string | undefined;
+    HUGGINGFACE_TOKEN?: string | undefined;
+    OPENAI_API_KEY?: string | undefined;
+    DEEPSEEK_API_KEY?: string | undefined;
+};
+export type EnvConfig = z.infer<typeof envSchema>;
+export {};
+//# sourceMappingURL=env.d.ts.map
